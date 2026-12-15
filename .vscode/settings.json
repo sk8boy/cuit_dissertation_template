@@ -1,5 +1,16 @@
 {
     "[powershell]": {
         "files.encoding": "utf8bom"
-    }
+    },
+    "[vba]": {
+        "files.encoding": "gbk"
+    },
+    "files.associations": {
+        "*.bas": "vba",
+        "*.cls": "vba",
+        "*.frm": "vba"
+    },
+    "files.encoding": "utf8",
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python-envs.pythonProjects": []
 }

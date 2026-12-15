@@ -1,2 +1,6 @@
 Documents/desktop.ini
 Source/VBAProject/vbaProject.bin
+.qoder-credits/
+# Office 临时/锁文件（~$ 开头，如 ~$xxx.dotm）
+~$*
+~*
