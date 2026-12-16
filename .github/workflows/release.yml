@@ -1,0 +1,104 @@
+# 打 tag（v*）推送到 GitHub 后自动发版：
+# 1) 校验仓库内已提交的 DOTM 构建产物
+# 2) 创建 GitHub Release 并上传产物
+# 3) 用 GITEE_TOKEN 把同一 tag 推到 Gitee
+# 4) 调 Gitee API 创建同名 Release 并上传产物
+# 前置条件：先在本地运行 Build.ps1 生成产物并连同 Version.txt 一起提交，再打 tag 推送。
+# 所需 Secret：GITEE_TOKEN（Gitee 私人令牌，需 projects 权限，用于推 tag 和发版 API）。
+name: Release on Tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  dual-release:
+    name: Publish to GitHub & Gitee
+    runs-on: ubuntu-latest
+    env:
+      GITEE_OWNER: tiejunwang
+      GITEE_REPO: cuit_dissertation_template
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Locate build artifact
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          ASSET="Release/成都信息工程大学硕士学位论文模板v${VERSION}.dotm"
+          if [ ! -f "$ASSET" ]; then
+            echo "::error::找不到构建产物 $ASSET 。请先本地运行 Build.ps1，提交产物与 Version.txt 后再打 tag。"
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "ASSET=${ASSET}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ASSET }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+      - name: Push tag to Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          git remote add gitee "https://${GITEE_OWNER}:${GITEE_TOKEN}@gitee.com/${GITEE_OWNER}/${GITEE_REPO}.git"
+          git push gitee "refs/tags/${GITHUB_REF_NAME}"
+
+      - name: Create Gitee Release and upload artifact
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}"
+
+          # Release 正文：上一 tag 以来的提交摘要
+          PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -n "${PREV_TAG}" ]; then
+            NOTES=$(git log --no-merges --pretty=format:'- %s' "${PREV_TAG}..${GITHUB_REF_NAME}")
+            RANGE="${PREV_TAG} 以来"
+          else
+            NOTES=$(git log --no-merges --pretty=format:'- %s' -n 30 "${GITHUB_REF_NAME}")
+            RANGE="最近提交"
+          fi
+          BODY=$(printf '## %s\n\n由 GitHub Actions 自动发布（%s）。\n\n%s\n' "${GITHUB_REF_NAME}" "${RANGE}" "${NOTES}")
+
+          # 幂等：该 tag 的 Release 已存在则直接复用其 id
+          RID=$(curl -s "${API}/releases/tags/${GITHUB_REF_NAME}?access_token=${GITEE_TOKEN}" | jq -r '.id // empty')
+          if [ -z "${RID}" ]; then
+            PAYLOAD=$(jq -n \
+              --arg tag "${GITHUB_REF_NAME}" \
+              --arg name "${GITHUB_REF_NAME}" \
+              --arg body "${BODY}" \
+              --arg sha "${GITHUB_SHA}" \
+              '{tag_name: $tag, name: $name, body: $body, target_commitish: $sha, prerelease: false}')
+            RESP=$(curl -s -X POST "${API}/releases?access_token=${GITEE_TOKEN}" \
+              -H 'Content-Type: application/json' \
+              -d "${PAYLOAD}")
+            RID=$(echo "${RESP}" | jq -r '.id // empty')
+            if [ -z "${RID}" ]; then
+              echo "::error::创建 Gitee Release 失败: ${RESP}"
+              exit 1
+            fi
+          fi
+
+          # 上传 DOTM 附件（失败时 Gitee 返回带 message 的 JSON 而无 id）
+          UPLOAD_RESP=$(curl -s -X POST "${API}/releases/${RID}/attach_files?access_token=${GITEE_TOKEN}" \
+            -F "file=@${ASSET}")
+          ATTACH_ID=$(echo "${UPLOAD_RESP}" | jq -r '.id // .[0].id // empty')
+          if [ -z "${ATTACH_ID}" ]; then
+            echo "::error::上传 Gitee 附件失败: ${UPLOAD_RESP}"
+            exit 1
+          fi
+
+          echo "Gitee Release 已发布: https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/tag/${GITHUB_REF_NAME}"

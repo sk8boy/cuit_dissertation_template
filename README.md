@@ -221,8 +221,12 @@
 ### 工程目录结构和文件说明
 
 ```
-├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现
+├───.gitattributes              # 锁定各文件的换行符与编码处理方式，防止 Git 改写源码字节
+├───.github\workflows
+│   └───release.yml             # 自动发布流水线：推送 v* 标签后在 GitHub 和 Gitee 同步创建 Release
+├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现，支持 -Major/-Minor/-Patch 版本升级开关
 ├───LICENSE                     # 本项目使用 GPL v3 的开源协议
+├───MakeRelease.ps1             # 一键发布脚本（备用），自动提交改动、打标签并推送双远端，Release 由流水线创建
 ├───makeVBAProjectFile.py       # 构建工程的次脚本，使用 Python 实现，用来生成
 │                               # vbaProject.bin 的 VBA 工程文件
 ├───README.md                   # 说明文件
@@ -259,8 +263,10 @@
 2.  文件编码要求
 
     - 默认情况下，项目中的源文件采用 UTF-8（无 BOM）进行编码。
-    - CUITMacro.bas：该文件必须采用 GBK 编码。否则在导入 Word 后，中文会出现乱码。
-    - Build.ps1：该文件必须采用 utf8bom （UTF-8 带 BOM） 编码，否则终端上输出的中文将会是乱码。
+    - CUITMacro.bas、BaseInfoForm.frm、ThisDocument.cls：这 3 个 VBA 源文件必须采用 GBK 编码（文件中含中文注释与中文字符串）。否则在导入 Word 后，中文会出现乱码。
+    - Build.ps1、MakeRelease.ps1：所有 PowerShell 脚本必须采用 utf8bom （UTF-8 带 BOM） 编码，否则终端上输出的中文将会是乱码。
+    - 上述要求由项目根目录的 .gitattributes 固化：VBA 源文件标记为 -text，Git 按字节原样存取，不做换行符与编码转换；*.ps1 标记为 text eol=crlf，仓库内存 LF、工作区检出 CRLF，BOM 作为内容首字节随之保存。
+    - **注意：** .gitattributes 只能阻止 Git 改写文件，既不能把 UTF-8 转成 GBK，也无法替你写入 BOM。编码仍需由编辑器维持，对应配置见 .vscode/settings.json（VS Code）与 .idea/encodings.xml（PyCharm）。
 
 3.  构建工程
 
@@ -269,6 +275,16 @@
         .\Build.ps1 -CleanBeforeBuild
 
     其中，可根据需要确定是否使用 “-CleanBeforeBuild” 选项。
+
+    版本号存放在 Version.txt（格式为 Major.Minor.Patch），构建时自动递增，可通过开关控制升级位（三者互斥，只能用一个）：
+
+        .\Build.ps1 -Major    # 1.4.5 -> 2.0.0，主版本号 +1，低位清零
+        .\Build.ps1 -Minor    # 1.4.5 -> 1.5.0，次版本号 +1，patch 清零
+        .\Build.ps1 -Patch    # 1.4.5 -> 1.4.6，修订号 +1（不传开关时的默认行为）
+
+    构建成功后，Version.txt、CUITMacro.bas 中的版本常量和 Release 目录下的 DOTM 产物会同步更新为新版本号；若后续步骤失败，Version.txt 与 CUITMacro.bas 会自动回滚。
+
+    构建依赖本机 Word COM，`Build.ps1` 开头已内置环境检查：WPS 主程序（`wps`/`wpp`/`et`）仍在运行会直接拒绝构建；Microsoft Word 未运行则自动启动并轮询 COM 直到连上真 Word 才继续，原理见下文 “搭建开发环境遇到的问题” 第 3 条。CI 等无 Word 环境可用 `-SkipEnvCheck` 跳过该检查。
 
 4.  工程构建过程
 
@@ -279,6 +295,78 @@
     - 创建新的 Dotm 文件。在 Windows 临时目录下，将 WordTemplateBuild\cuit_dissertation_template.dotm 重新构建（压缩成 ZIP 文件）成一个 Word 模板文件，并在文件名称后加上新发布的版本号。
 
     理解上述构建过程，对后续问题跟踪和错误调试都有帮助。
+
+### 版本发布流程
+
+本项目提供两条发布路径，最终效果一致（GitHub 与 Gitee 两侧同步出现 Release 并附带 DOTM 产物）：
+
+-   **流水线自动发布（推荐）**：本地只负责构建、提交、打标签并推送到 GitHub，其余工作全部交给 GitHub Actions；
+-   **脚本一键发布（备用）**：运行 `MakeRelease.ps1`，一条命令在本机完成自动提交、打标签与双远端推送，Release 仍由流水线创建。
+
+两种方式均为幂等设计且最终都由流水线发布：标签一旦推送到 GitHub 就会触发流水线，手工或脚本执行皆可。以下以 1.4.5 升级到大版本 2.0.0 为例。
+
+1.  公共前置
+
+    - GitHub 仓库页面 → Settings → Secrets and variables → Actions → New repository secret，添加 `GITEE_TOKEN`，值为 Gitee 私人令牌（Gitee → 设置 → 安全设置 → 私人令牌，需勾选 `projects` 权限）。仅走流水线发布时需要。
+    - 走脚本发布时，本机不需要任何令牌——`MakeRelease.ps1` 只做提交、打标签与推送（git over SSH），Release 由流水线创建；但 GitHub 仓库的 `GITEE_TOKEN` secret 仍然必须（第 1 条），否则 Gitee 侧不会出现发行版。
+    - 本机 `main` 分支默认跟踪 GitHub（origin）。若从 Gitee 克隆的工程，先执行：`git branch --set-upstream-to=origin/main main`。
+
+2.  本机构建
+
+        .\Build.ps1 -CleanBeforeBuild -Major
+
+    可根据需要添加参数 -Major、-Minor、-Patch，其中默认是发行补丁（-Patch）。构建环境检查由脚本自动完成，见上文 “构建工程”。
+
+3.  核对产物
+
+    - Version.txt 内容为新版本号（例如：2.0.0）；
+    - Release 目录下存在 “成都信息工程大学硕士学位论文模板v2.0.0.dotm”；
+    - CUITMacro.bas 中 `Const Version = "v2.0.0"`；
+    - 大版本建议用 Word 打开产物抽检 Ribbon 菜单和编号功能。
+
+4.  提交
+
+    下面是一种可能的提交命令：
+
+        git add Version.txt Source/VBAProject/CUITMacro.bas "Release/成都信息工程大学硕士学位论文模板v2.0.0.dotm"
+        git commit -m "release: v2.0.0"
+
+完成以上公共步骤后，二选一执行：
+
+**流程 A：打标签推送，交给流水线（推荐）**
+
+1.  打标签并推送到 GitHub（同时触发流水线），再补齐 Gitee 代码：
+
+        git tag -a v2.0.0 -m "Release v2.0.0"
+        git push origin main v2.0.0
+        git push gitee main
+
+    标签到达 GitHub 即触发流水线；推 Gitee 只需补代码，标签由流水线自动同步。
+
+2.  验证：GitHub 仓库 → Actions → “Release on Tag” 运行全绿；GitHub Releases 与 Gitee “发行版” 页面均出现 v2.0.0 并附带 DOTM 下载。
+
+3.  失败排查：
+
+    | 失败步骤 | 常见原因 |
+    | --- | --- |
+    | Locate build artifact | DOTM 产物未随第 4 步提交进仓库 |
+    | Push tag to Gitee | `GITEE_TOKEN` 未配置、无 projects 权限或已过期 |
+    | Create Gitee Release | Gitee API 令牌/网络问题，查看 Actions 日志中的报错信息 |
+
+    修复原因后可在 Actions 页面 Re-run job 重跑：已存在的 GitHub/Gitee Release 会被复用，不会重复创建。
+
+**流程 B：运行 MakeRelease.ps1 一键发布（备用）**
+
+1.  执行脚本：
+
+        .\MakeRelease.ps1                # 默认发布 Version.txt 里的版本
+        .\MakeRelease.ps1 -Version v2.0.0 # 也可显式指定；另可选 -TargetBranch 指定分支（缺省当前分支）、-Message 覆盖提交信息
+
+    脚本依次完成：确定目标版本（未传 -Version 时读 Version.txt）→ 前置核对（双远端存在、Git 身份已配置、Version.txt 与 CUITMacro.bas 版本常量和该版本一致、Release 目录下已有对应版本的 DOTM 产物）→ 若工作区有修改或新增文件则 `git add -A` 全部提交（提交信息默认 `release: v2.0.0`，.gitignore 规则自动生效），干净则跳过直接打标签 → 创建标签（已存在则跳过）→ 推送分支和标签到 origin（触发流水线）→ 推送分支到 gitee 补齐代码。
+
+2.  后续与流程 A 相同：标签到达 GitHub 后由流水线创建两侧 Release，按脚本末尾输出的三个 URL 验证 Actions、GitHub 与 Gitee 的发布结果。
+
+    脚本不调用任何平台 API，本机无需配置令牌；任一环节失败修复后直接重跑同一条命令即可（全程幂等）。仅推送 GitHub 失败时，也可确认改动已提交后改走流程 A 手工推送。
 
 ### VB 代码的开发与调试
 
@@ -314,11 +402,56 @@
             Application.ScreenRefresh
             ur.EndCustomRecord
 
+4.  手工把 .bas 代码粘回 VBE
+
+    在没有条件重新构建（`Build.ps1`）时，可以将 `CUITMacro.bas` 里的代码直接复制、粘贴到正在使用模板的 VBE 模块中进行调试。但需要注意：`.bas` 文件的第一行 `Attribute VB_Name = "CUITMacro"` 是 Word 在“文件导入”时才会用到的属性声明，并不是合法的 VBA 语句。手动粘贴时必须先删掉这一行，否则该模块会报编译错误。（`BaseInfoForm.frm` 等窗体文件含有 `Attribute` 声明与控件定义，不适合直接粘贴，只能通过“文件导入”还原。）
+
+    **提醒：** 手工粘贴只对当前打开的模板生效；要让修改在工程中永久生效，仍需同步回 `Source\VBAProject` 并重新构建发布。
+
 ### Word 自定义选项卡开发
 
 使用 [Office RibbonX Editor](https://github.com/fernandreu/office-ribbonx-editor) 对自定义选项卡进行设计开发。
 
 **注意：** 在使用 Office RibbonX Editor 打开 Word 模板时，首先需求确保该模板没有被 Word 或 WPS 打开，如果打开了请先关闭；其次，首次使用 Office RibbonX Editor 打开模板前，需要使用 Word 对该模板进行编辑并保存一次，方能正确查看其中的内容。
+
+### 搭建开发环境遇到的问题
+
+如果重新搭建一个全新的开发环境，可能会遇到一些问题。
+
+1. Pycharm 中无法运行 makeVBAProjectFile.py
+
+    这个通常是因为本地安装的 Python 版本和代码库中虚拟环境（.venv）中的版本不一致导致的。可以删除工程中的 .venv 目录，根据本地 Python 重新生成一个新的虚拟环境即可解决问题。
+
+2. 运行 makeVBAProjectFile.py 时报错 “'Microsoft Word', '到 Visual Basic Project 的程序访问不被信任。”
+
+    这个通常是因为 Word 的安全设置阻止了对VBA项目的访问。可以通过如下步骤解决：
+        - 打开Word应用程序
+
+        - 点击 文件 → 选项
+
+        - 选择 信任中心 → 信任中心设置
+
+        - 选择 宏设置
+
+        - 勾选 "信任对VBA工程对象模型的访问"
+
+        - 点击 确定 保存设置
+
+    如 ![下图](Documents/Images/FixProbVBNotTrusted.png) 所示。
+
+3. 运行 Build.ps1 时报错 `-2146959355（CO_E_SERVER_EXEC_FAILURE）`，或 `Dispatch('Word.Application')` 无法创建 Word
+
+    当电脑上同时装有 WPS 和 Microsoft Word 时，WPS 可能会接管 `Word.Application` 这一 COM 入口：注册表中 `Word.Application`（含 .8/.12/.16 各版本 ProgID）都指向 WPS 的 `wps.exe /Automation`。脚本里的 `win32.Dispatch('Word.Application')` 因此会去启动 WPS 的自动化服务器，而从 64 位 Python 经 DCOM 拉起 WPS 常常失败，报“服务器运行失败”。这并不代表本机没有安装 Word，真正装好的 `WINWORD.EXE` 只是被 WPS 遮蔽了入口。
+
+    **解决办法（已固化进 `Build.ps1` 的构建环境检查）：** 只需彻底关闭 WPS 主程序进程（`wps`/`wpp`/`et`；`wpscloudsvr`、`ksolaunch` 等自启动后台服务不注册 ROT，无需管），然后直接运行 `.\Build.ps1`。脚本会先确认 WPS 主程序已退出，Word 未运行时按注册表 App Paths 找到 `WINWORD.EXE` 并启动，随后用 Python 轮询 `GetActiveObject('Word.Application')` 校验连通对象的 `Path` 属于真 Word——进程出现不等于已注册进 ROT，实测还需约 1.6 秒，脚本给到 20 秒上限，超时才报错退出。这样 `Dispatch` 内部第一步（按 ProgID 连接已运行对象）连到的是真实 Word 实例，从而绕开有问题的 WPS 自动化入口。
+
+    可先用下面的 Python 片段确认连接到的究竟是谁（`Path` 指向 `Microsoft Office\root\Office16` 才是真实 Word）：
+
+        import win32com.client as w
+        app = w.GetActiveObject('Word.Application')
+        print(app.Name, app.Path)
+
+    若想根治，可在 WPS 的设置中关闭其对 Microsoft Office 组件（Word COM 自动化）的兼容接管，或将系统默认的 Office 程序设为 Word。
 
 ## 致谢
 

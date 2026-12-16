@@ -1137,12 +1137,26 @@ Private Sub CheckEnsureStyles()
     Dim objStyle As Style
     Dim i As Integer
     Dim myListTemplate As ListTemplate
+    Dim objSavedRange As Range
+    Dim boolSelMoved As Boolean
+    Dim styleWasCreated As Boolean
     
     On Error GoTo ERROR_HANDLER
     Set ur = Application.UndoRecord
     ur.StartCustomRecord "检查并恢复缺失的样式"
+
+    ' 选区保护：修改样式会被 Word 重新应用到光标所在段，清掉该段的直接编号/缩进，
+    ' 导致被提升的列表段掉级。光标停在受影响的列表样式段时，先暂存并移开选区，结束后恢复。
+    On Error Resume Next
+    Select Case Selection.Paragraphs(1).Style.NameLocal
+        Case "论文有序列表", "论文无序列表", "论文无缩序号", "论文正文"
+            Set objSavedRange = Selection.Range
+            ActiveDocument.Range(0, 0).Select
+            boolSelMoved = True
+    End Select
+    On Error GoTo ERROR_HANDLER
     
-    If AddMissingStyle("论文正文", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文正文", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1160,7 +1174,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文摘要正文", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文摘要正文", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文摘要正文"
@@ -1178,7 +1192,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文摘要标题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文摘要标题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文摘要正文"
@@ -1201,7 +1215,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文关键词", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文关键词", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文关键词"
@@ -1221,7 +1235,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文程序代码", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文程序代码", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文程序代码"
@@ -1233,6 +1247,7 @@ Private Sub CheckEnsureStyles()
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 12
             .ParagraphFormat.Alignment = wdAlignParagraphLeft
+            .ParagraphFormat.TabStops.ClearAll
             .ParagraphFormat.TabStops.Add 11.35, wdAlignTabLeft
             .ParagraphFormat.TabStops.Add 22.7, wdAlignTabLeft
             .ParagraphFormat.TabStops.Add 34, wdAlignTabLeft
@@ -1306,7 +1321,7 @@ Private Sub CheckEnsureStyles()
             .DefaultBorderColor = wdColorAutomatic
         End With
     End If
-    If AddMissingStyle("论文题目", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文题目", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文题目"
@@ -1328,7 +1343,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文封面表格文字", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文封面表格文字", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文封面表格文字"
@@ -1347,7 +1362,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文定义", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文定义", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1366,7 +1381,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文表格文字", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文表格文字", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文表格文字"
@@ -1386,7 +1401,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文表题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文表题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文表题"
@@ -1409,7 +1424,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文算法标题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文算法标题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1432,7 +1447,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文图题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文图题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1454,7 +1469,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文图", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文图", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文图题"
@@ -1474,7 +1489,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文参考文献标题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文参考文献标题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "书目"
@@ -1497,7 +1512,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文致谢标题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文致谢标题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1520,7 +1535,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("论文作者成果", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文作者成果", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文作者成果"
@@ -1537,10 +1552,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .Font.Size = 12
             .QuickStyle = True
-            ActiveDocument.ListTemplates(1).ListLevels(1).LinkedStyle = "论文作者成果"
+            If styleWasCreated Then
+                ActiveDocument.ListTemplates(1).ListLevels(1).LinkedStyle = "论文作者成果"
+            End If
         End With
     End If
-    If AddMissingStyle("论文作者成果标题", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文作者成果标题", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文作者成果"
@@ -1563,7 +1580,7 @@ Private Sub CheckEnsureStyles()
             .QuickStyle = True
         End With
     End If
-    If AddMissingStyle("标题 1", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 1", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1584,10 +1601,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = True
             .Font.Size = 16
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(1).LinkedStyle = "标题 1"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(1).LinkedStyle = "标题 1"
+            End If
         End With
     End If
-    If AddMissingStyle("标题 2", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 2", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1608,10 +1627,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = True
             .Font.Size = 14
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(2).LinkedStyle = "标题 2"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(2).LinkedStyle = "标题 2"
+            End If
         End With
     End If
-    If AddMissingStyle("标题 3", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 3", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1632,10 +1653,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = True
             .Font.Size = 12
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(3).LinkedStyle = "标题 3"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(3).LinkedStyle = "标题 3"
+            End If
         End With
     End If
-    If AddMissingStyle("标题 4", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 4", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1655,10 +1678,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = True
             .Font.Size = 12
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(4).LinkedStyle = "标题 4"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(4).LinkedStyle = "标题 4"
+            End If
         End With
     End If
-    If AddMissingStyle("标题 5", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 5", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1677,10 +1702,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = True
             .Font.Size = 12
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(5).LinkedStyle = "标题 5"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(5).LinkedStyle = "标题 5"
+            End If
         End With
     End If
-    If AddMissingStyle("标题 6", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("标题 6", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .NextParagraphStyle = "论文正文"
@@ -1699,10 +1726,12 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .Font.Size = 12
             .QuickStyle = True
-            ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(6).LinkedStyle = "标题 6"
+            If styleWasCreated Then
+                ListGalleries(wdOutlineNumberGallery).ListTemplates(1).ListLevels(6).LinkedStyle = "标题 6"
+            End If
         End With
     End If
-    If AddMissingStyle("论文无序列表", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文无序列表", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .ParagraphFormat.FirstLineIndent = 0
@@ -1713,49 +1742,56 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdBulletGallery).ListTemplates(1).ListLevels(1)
-                .NumberFormat = ChrW(61548)
-                .TrailingCharacter = wdTrailingTab
-                .NumberStyle = wdListNumberStyleBullet
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(1.7)
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Wingdings"
-            End With
-            .LinkToListTemplate ListGalleries(wdBulletGallery).ListTemplates(1), 1
+            If styleWasCreated Then
+                '仅补建样式时重链画廊模板；样式已存在时禁止重链，避免 numId 增殖、编号重排
+                With ListGalleries(wdBulletGallery).ListTemplates(1).ListLevels(1)
+                    .NumberFormat = ChrW(61548)
+                    .TrailingCharacter = wdTrailingTab
+                    .NumberStyle = wdListNumberStyleBullet
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(1.7)
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Wingdings"
+                End With
+                .LinkToListTemplate ListGalleries(wdBulletGallery).ListTemplates(1), 1
+            End If
         End With
     End If
-    If AddMissingStyle("论文无缩序号", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文无缩序号", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .ParagraphFormat.FirstLineIndent = 0
             .ParagraphFormat.CharacterUnitFirstLineIndent = 0
             .ParagraphFormat.CharacterUnitLeftIndent = 0
+            .ParagraphFormat.TabStops.ClearAll
             .ParagraphFormat.TabStops.Add 48, wdAlignTabLeft
             .ParagraphFormat.SpaceBefore = 0
             .ParagraphFormat.SpaceAfter = 0
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
-                .NumberFormat = "(%1)"
-                .TrailingCharacter = wdTrailingTab
-                .NumberStyle = wdListNumberStyleArabic
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(0)
-                '.TabPosition = wdUndefined
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Times New Roman"
-                .LinkedStyle = "论文无缩序号"
-            End With
-            .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            If styleWasCreated Then
+                '仅补建样式时重链；使用画廊模板(6)，与"论文有序列表"的模板(7)分开，避免共享计数器与配置互相覆盖
+                With ListGalleries(wdNumberGallery).ListTemplates(6).ListLevels(1)
+                    .NumberFormat = "(%1)"
+                    .TrailingCharacter = wdTrailingTab
+                    .NumberStyle = wdListNumberStyleArabic
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(0)
+                    '.TabPosition = wdUndefined
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Times New Roman"
+                    .LinkedStyle = "论文无缩序号"
+                End With
+                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(6), 1
+            End If
         End With
     End If
-    If AddMissingStyle("论文有序列表", wdStyleTypeParagraph, objStyle) Then
+    If AddMissingStyle("论文有序列表", wdStyleTypeParagraph, objStyle, styleWasCreated) Then
         With objStyle
             .BaseStyle = wdStyleNormal
             .ParagraphFormat.FirstLineIndent = 0
@@ -1766,28 +1802,41 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
-                .NumberFormat = "%1."
-                .TrailingCharacter = wdTrailingTab
-                .NumberStyle = wdListNumberStyleArabic
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(1.7)
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Times New Roman"
-                .LinkedStyle = "论文有序列表"
-            End With
-            .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            If styleWasCreated Then
+                '仅补建样式时重链画廊模板；样式已存在时禁止重链，避免 numId 增殖、编号重排
+                With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
+                    .NumberFormat = "%1."
+                    .TrailingCharacter = wdTrailingTab
+                    .NumberStyle = wdListNumberStyleArabic
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(1.7)
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Times New Roman"
+                    .LinkedStyle = "论文有序列表"
+                End With
+                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            End If
         End With
     End If
     
+    ' 恢复之前暂存的选区
+    If boolSelMoved Then
+        On Error Resume Next
+        objSavedRange.Select
+        On Error GoTo ERROR_HANDLER
+    End If
     MsgBox "已经检查了所有的模板样式，并对必要的样式进行了恢复!", vbInformation Or vbOKOnly, C_TITLE
     Application.ScreenRefresh
     ur.EndCustomRecord
     Exit Sub ' 正常退出点，避免进入错误处理程序
     
 ERROR_HANDLER:
+If boolSelMoved Then
+    On Error Resume Next
+    objSavedRange.Select
+End If
     ShowErrorMsg Err, "检查并恢复缺失的样式时出错: "
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
@@ -1821,8 +1870,9 @@ Private Function StyleExists(ByVal StyleName As String) As Boolean
     StyleExists = Not (objStyle Is Nothing)
 End Function
 
-Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As WdStyleType, ByRef NewStyle As Style) As Boolean
+Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As WdStyleType, ByRef NewStyle As Style, ByRef styleWasCreated As Boolean) As Boolean
     Dim i As Long
+    styleWasCreated = False
     
     If Not StyleExists(StyleName) Then
         If StyleType = wdStyleTypeList Then
@@ -1834,6 +1884,7 @@ Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As W
         If NewStyle.Type = StyleType Then
             'Style exists And the style type is correct --> Exit
             AddMissingStyle = True
+            styleWasCreated = False
             Exit Function
         ElseIf StyleType = wdStyleTypeList Then
             'Auto-creation of list styles is Not supported in this version
@@ -1859,6 +1910,7 @@ Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As W
         NewStyle.AutomaticallyUpdate = False
     End If
     AddMissingStyle = Not (NewStyle Is Nothing)
+    styleWasCreated = AddMissingStyle
     Exit Function
 End Function
 
