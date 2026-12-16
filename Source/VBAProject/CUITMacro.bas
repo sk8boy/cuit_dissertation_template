@@ -14,7 +14,7 @@ Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
-Const Version = "v1.4.7"
+Const Version = "v1.4.8"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
@@ -1881,9 +1881,14 @@ Private Sub FixListStyleIndents()
                     Set objStyle = doc.Styles(nm)
                     If Err.Number = 0 Then
                         If nm = "论文无缩序号" Then
-                            ' 无缩序号的缩进完全由编号级(NumberPosition/TextPosition)提供，样式级绝不写缩进：
-                            ' 列表样式读 ParagraphFormat.FirstLineIndent 会返回编号派生值(24.1磅)而非 0，
-                            ' 一旦写回(哪怕 0)就给样式 pPr 落 w:ind，触发 Word 重排清掉光标所在提升段的直接 numPr
+                            ' 无缩序号的首行缩进/编号悬挂完全由编号级(NumberPosition=0.85, TextPosition=0)提供。
+                            ' 样式级绝不写 FirstLineIndent / CharacterUnitFirstLineIndent：列表样式读它会返回编号派生值(约24.1磅)而非 0，
+                            ' 写回即给样式 pPr 落 w:firstLine，触发 Word 重排、清掉光标所在提升段的直接 numPr。
+                            ' 但用户手工改过样式"段落左侧缩进"时，需把 LeftIndent 归位回默认 0（只碰左缩进，先磅值后字符单位，容差幂等）。
+                            With objStyle.ParagraphFormat
+                                If Abs(.LeftIndent) > 1 Then .LeftIndent = 0
+                                If .CharacterUnitLeftIndent <> 0 Then .CharacterUnitLeftIndent = 0
+                            End With
                         Else
                             ' 编号悬挂 0.85 厘米，文字回到 1.7 厘米
                             sLeft = CentimetersToPoints(1.7)
