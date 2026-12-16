@@ -221,7 +221,7 @@ if (Test-Path $vbaPath) {
     $vbaProjectFile = Join-Path $vbaPath "vbaProject.bin"
 
     # 快照 CUITMacro.bas 原始字节：makeVBAProjectFile.py 的 update_version() 会先改写其中的
-    # Const Version，若随后的 COM 步骤失败必须一并回退，否则留下“版本号已升、产物未生成”的脏状态。
+    # Const Version，若随后的 COM 步骤失败必须一并回退，否则留下"版本号已升、产物未生成"的脏状态。
     # 用字节级读写而非文本读写，避免破坏 .bas 的 GBK 编码与 CRLF 换行（.gitattributes 标为 -text）。
     $macroBas = Join-Path $vbaPath "CUITMacro.bas"
     $basBackup = $null
