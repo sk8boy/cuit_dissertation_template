@@ -41,7 +41,7 @@ Private gBlindStep As String
 Private gBlindPath As String
 
 ' 版本与仓库信息（Const Version 由构建脚本 makeVBAProjectFile.py 按 Version.txt 自动更新）
-Const Version = "v2.0.2"
+Const Version = "v2.0.3"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
@@ -4381,10 +4381,10 @@ End Function
 Public Sub About_RibbonFun(ByVal control As IRibbonControl)
     MsgBox TEXT_AppName + vbCrLf _
          + vbCrLf _
-         + TEXT_Description + vbCrLf _ + vbCrLf _
+         + TEXT_Description + vbCrLf + vbCrLf _
          + TEXT_NonCommecialPrompt + vbCrLf + vbCrLf _
          + TEXT_VersionPrompt + Version + vbCrLf _
-         + TEXT_Author + vbCrLf _ + vbCrLf _
+         + TEXT_Author + vbCrLf + vbCrLf _
          + TEXT_GiteeUrl + vbCrLf _
          + TEXT_GithubUrl, _
         vbOKOnly + vbInformation, C_TITLE
@@ -4394,7 +4394,7 @@ End Sub
 ' 改用 Word 内置导航在系统默认浏览器中打开网页，不新建外部进程，减少安全软件误判。
 Private Sub OpenUrlInBrowser(ByVal url As String)
     On Error GoTo errHandle
-    Application.FollowHyperlink Address:=url, NewWindow:=True, AddHistory:=False
+    ActiveDocument.FollowHyperlink Address:=url, NewWindow:=True, AddHistory:=False
     Exit Sub
 errHandle:
     MsgBox "无法自动打开网页，请手动访问: " & url, vbExclamation, C_TITLE
