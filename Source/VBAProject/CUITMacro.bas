@@ -41,7 +41,7 @@ Private gBlindStep As String
 Private gBlindPath As String
 
 ' 版本与仓库信息（Const Version 由构建脚本 makeVBAProjectFile.py 按 Version.txt 自动更新）
-Const Version = "v2.0.1"
+Const Version = "v2.0.2"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
