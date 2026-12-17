@@ -1,6 +1,7 @@
 Documents/desktop.ini
 Source/VBAProject/vbaProject.bin
 .qoder-credits/
+__pycache__/
 # Office 临时/锁文件（~$ 开头，如 ~$xxx.dotm）
 ~$*
 ~*

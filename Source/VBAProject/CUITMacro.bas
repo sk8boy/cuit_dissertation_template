@@ -16,7 +16,7 @@ Public axMathFound As Boolean
 Private gBlindStep As String
 Private gBlindPath As String
 
-Const Version = "v1.4.16"
+Const Version = "v1.4.18"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
@@ -28,7 +28,7 @@ Const TEXT_AppName = "成都信息工程大学硕士学位论文模板"
 Const TEXT_Author = "王铁军 @ 成都信息工程大学 计算机学院"
 Const TEXT_Description = "为使用 Word 撰写硕士学位论文的同学提供一个快速上手的模板。"
 Const TEXT_VersionPrompt = "版本："
-Const TEXT_NonCommecialPrompt = "仅限非商业用途"
+Const TEXT_NonCommecialPrompt = "仅限非商业用途。"
 
 
 Public Sub UpdatePages_RibbonFun(ByVal control As IRibbonControl)
@@ -4078,10 +4078,10 @@ End Function
 Public Sub About_RibbonFun(ByVal control As IRibbonControl)
     MsgBox TEXT_AppName + vbCrLf _
          + vbCrLf _
-         + TEXT_Description + vbCrLf _
+         + TEXT_Description + vbCrLf _ + vbCrLf _
          + TEXT_NonCommecialPrompt + vbCrLf + vbCrLf _
          + TEXT_VersionPrompt + Version + vbCrLf _
-         + TEXT_Author + vbCrLf _
+         + TEXT_Author + vbCrLf _ + vbCrLf _
          + TEXT_GiteeUrl + vbCrLf _
          + TEXT_GithubUrl, _
         vbOKOnly + vbInformation, C_TITLE
