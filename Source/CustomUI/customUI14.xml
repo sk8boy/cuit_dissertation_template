@@ -19,6 +19,10 @@
                         imageMso="FontsReplaceFonts"
                         supertip="在选中段落或整个文档中，使用中文标点替换中文字符间的英文标点"
                         onAction="ReplacePunctuationInChinese_RibbonFun" />
+                    <button id="PublishBlindReview" label="发布盲审版" size="large" 
+                        imageMso="FileSaveAs"
+                        supertip="生成盲审版本：删除封面个人信息、重建声明页、简化研究成果与致谢，另存为 _盲审.docx（原文档不变）"
+                        onAction="PublishBlindReview_RibbonFun" />
                 </group>
                 <group id="Number" label="题注相关" autoScale="true">
                     <button id="InsertPicNo" label="插入图编号" size="large" 

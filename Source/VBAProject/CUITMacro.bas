@@ -13,8 +13,10 @@ Public otherTeacherName As String
 Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
+Private gBlindStep As String
+Private gBlindPath As String
 
-Const Version = "v1.4.8"
+Const Version = "v1.4.13"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
@@ -4206,7 +4208,7 @@ Public Sub RemoveSpaces_RibbonFun(ByVal control As IRibbonControl)
     '     .MatchSoundsLike = False
     '     .MatchAllWordForms = False
     '     .Execute Replace:=wdReplaceAll
-    End With
+    ' End With
     
     ' 删除中文标点符号后的空格（除了某些英文标点后可能需要空格的情况）
     ' With myRange.Find
@@ -4615,3 +4617,548 @@ Private Function ExtractVersionFromFilePath(filePath As String) As String
         ExtractVersion = versionString
     End If
 End Function
+
+' ============================================================================================
+'
+' === 盲审发布功能（自包含，无需外部模板文件）
+'
+' ============================================================================================
+
+Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
+    Dim ur As UndoRecord
+    Dim blindDoc As Document
+    Dim blindPath As String
+    Dim docPath As String
+    Dim docName As String
+    Dim dotPos As Long
+    Dim origName As String
+    Dim ext As String
+    Dim tempPath As String
+    Dim diag As String
+    Dim srcFull As String
+    Dim bSelfCopy As Boolean
+
+    On Error GoTo ERROR_HANDLER
+    gBlindStep = "初始化"
+
+    ' 1. 确认操作
+    If MsgBox("是否生成盲审版本？" & vbCrLf & vbCrLf & _
+              "将在当前文档同目录下创建 _盲审.docx 文件，" & vbCrLf & _
+              "原文档不会被修改。", _
+              vbQuestion + vbYesNo, C_TITLE) = vbNo Then Exit Sub
+
+    ' 2. 另存为盲审文档（统一输出 .docx）并打开副本
+    gBlindStep = "构建路径"
+    origName = ActiveDocument.Name
+    dotPos = InStrRev(origName, ".")
+    If dotPos > 0 Then
+        docName = Left(origName, dotPos - 1)
+        ext = LCase(Mid(origName, dotPos))
+    Else
+        docName = origName
+        ext = ".docx"
+    End If
+    ' 解析可用的本地输出目录：OneDrive 在线文件会让 ActiveDocument.Path 返回 http 网址，
+    ' 使 Dir/Kill/SaveCopyAs 报“文件名或文件号错误”，故回退到本地目录
+    docPath = ActiveDocument.Path
+    If docPath = "" Or InStr(1, docPath, "://") > 0 Then docPath = Environ("USERPROFILE") & "\Documents"
+    Do While Len(docPath) > 2 And (Right(docPath, 1) = "\" Or Right(docPath, 1) = "/")
+        docPath = Left(docPath, Len(docPath) - 1)
+    Loop
+    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = Environ("USERPROFILE") & "\Desktop"
+    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = Environ("TEMP")
+
+    ' 最终交付文件始终为 .docx
+    blindPath = docPath & Application.PathSeparator & docName & "_盲审.docx"
+    gBlindPath = blindPath
+
+    ' SaveCopyAs 报 5892、FileCopy 因源文件被 Word 占用报 70：改用 FSO 共享读复制，失败再回退 SaveAs2
+    srcFull = ActiveDocument.FullName
+    If ActiveDocument Is ThisDocument Then
+        MsgBox "请在论文正文文档中点击本按钮，不要在模板文件本身操作。", vbExclamation, C_TITLE
+        Exit Sub
+    End If
+    If InStr(1, srcFull, "://") > 0 Or Dir(srcFull) = "" Then
+        MsgBox "无法定位原文档的本地文件（可能处于联机状态），请先将文档保存到本地磁盘后再发布盲审版。", vbExclamation, C_TITLE
+        Exit Sub
+    End If
+    If ActiveDocument.Saved = False Then
+        MsgBox "原文档有未保存的修改，请先保存原文档后再发布盲审版。", vbExclamation, C_TITLE
+        Exit Sub
+    End If
+
+    If ext = ".dotm" Or ext = ".docm" Or ext = ".dotx" Then
+        ' 源为含宏文档：先按原格式另存临时副本，打开后转换为无宏 .docx，
+        ' 避免 SaveCopyAs 直接存 docx 触发“文件名或文件号错误”
+        tempPath = Environ("TEMP") & Application.PathSeparator & docName & "_盲审.__tmp" & ext
+        gBlindStep = "复制临时副本(FSO)"
+        If Dir(tempPath) <> "" Then Kill tempPath
+        CreateObject("Scripting.FileSystemObject").CopyFile srcFull, tempPath, True
+        gBlindStep = "打开临时副本(Open)"
+        Application.AutomationSecurity = msoAutomationSecurityForceDisable
+        Set blindDoc = Documents.Open(FileName:=tempPath, Visible:=True, ReadOnly:=False)
+        Application.AutomationSecurity = msoAutomationSecurityLow
+    Else
+        gBlindStep = "检查旧文件"
+        If Dir(blindPath) <> "" Then
+            If MsgBox("文件已存在:" & vbCrLf & blindPath & vbCrLf & vbCrLf & _
+                      "是否覆盖？", vbQuestion + vbYesNo, C_TITLE) = vbNo Then Exit Sub
+            gBlindStep = "删除旧文件"
+            Kill blindPath
+        End If
+        gBlindStep = "复制副本(FSO)"
+        On Error Resume Next
+        CreateObject("Scripting.FileSystemObject").CopyFile srcFull, blindPath, True
+        If Err.Number <> 0 Or Dir(blindPath) = "" Then
+            Err.Clear
+            On Error GoTo ERROR_HANDLER
+            gBlindStep = "另存副本(SaveAs2)"
+            Application.DisplayAlerts = wdAlertsNone
+            ActiveDocument.SaveAs2 FileName:=blindPath, FileFormat:=wdFormatXMLDocument
+            Application.DisplayAlerts = wdAlertsNormal
+            Set blindDoc = ActiveDocument
+            bSelfCopy = True
+        Else
+            On Error GoTo ERROR_HANDLER
+            gBlindStep = "打开副本(Open)"
+            Set blindDoc = Documents.Open(FileName:=blindPath, Visible:=True)
+        End If
+    End If
+
+    Set ur = Application.UndoRecord
+    ur.StartCustomRecord "发布盲审版"
+
+    ' 3. 封面（第1节）
+    gBlindStep = "封面处理"
+    BlindCleanCover blindDoc
+
+    ' 4. 声明页（第2节）
+    gBlindStep = "声明页:定位第2节[共" & blindDoc.Sections.Count & "节]"
+    If blindDoc.Sections.Count < 2 Then Err.Raise 9, , "文档不足2节，未找到声明页"
+    Dim decSec As Section
+    gBlindStep = "声明页:取第2节对象"
+    Set decSec = blindDoc.Sections(2)
+    gBlindStep = "声明页:调用子过程[" & decSec.Range.Paragraphs.Count & "段]"
+    BlindBuildDeclaration decSec
+
+    ' 5. 研究成果（倒数第2节）
+    gBlindStep = "研究成果处理"
+    BlindBuildAchievements blindDoc.Sections(blindDoc.Sections.Count - 1)
+
+    ' 6. 致谢（最后一节）
+    gBlindStep = "致谢处理"
+    BlindBuildAcknowledgment blindDoc.Sections(blindDoc.Sections.Count)
+
+    ' 7. 刷新页码连续性与论文总页数
+    gBlindStep = "页码刷新"
+    BlindRefreshPagination blindDoc
+
+    gBlindStep = "保存"
+    ur.EndCustomRecord
+    If tempPath <> "" Then
+        ' 将临时(含宏)副本转换为无宏 .docx 交付文件
+        Application.DisplayAlerts = wdAlertsNone
+        blindDoc.SaveAs2 blindPath, wdFormatXMLDocument
+        Application.DisplayAlerts = wdAlertsNormal
+        blindDoc.Close False
+        Kill tempPath
+    Else
+        blindDoc.Save
+        If bSelfCopy Then
+            gBlindStep = "恢复原文档"
+            Documents.Open FileName:=srcFull, Visible:=True
+        End If
+        blindDoc.Close False
+    End If
+    gBlindStep = ""
+
+    MsgBox "盲审版本已生成：" & vbCrLf & blindPath, vbInformation, C_TITLE
+    Exit Sub
+
+ERROR_HANDLER:
+    diag = "生成盲审版本时发生错误[" & gBlindStep & "] 错误号" & Err.Number & ": "
+    If gBlindPath <> "" Then diag = diag & "路径[" & gBlindPath & "]" & vbCrLf
+    On Error Resume Next
+    diag = diag & "文档名=" & ActiveDocument.Name & " | Path=" & ActiveDocument.Path & vbCrLf
+    diag = diag & "ReadOnly=" & ActiveDocument.ReadOnly & " | 已保存=" & ActiveDocument.Saved & " | 保护=" & ActiveDocument.ProtectionType
+    On Error GoTo 0
+    ShowErrorMsg Err, diag
+    If Not (ur Is Nothing) Then ur.EndCustomRecord
+    On Error Resume Next
+    Application.AutomationSecurity = msoAutomationSecurityLow
+    Application.DisplayAlerts = wdAlertsNormal
+    If Not (blindDoc Is Nothing) Then blindDoc.Close False
+    If tempPath <> "" Then Kill tempPath
+    If bSelfCopy And Dir(srcFull) <> "" Then Documents.Open FileName:=srcFull, Visible:=True
+End Sub
+
+' --- 盲审辅助过程 ---
+
+Private Sub BlindUnlockSection(sec As Section)
+    Dim cc As ContentControl
+    For Each cc In sec.Range.ContentControls
+        cc.LockContents = False
+        cc.LockContentControl = False
+    Next cc
+End Sub
+
+Private Sub BlindApplyStyle(p As Paragraph, doc As Document, ByVal styleName As String)
+    On Error Resume Next
+    p.Style = doc.Styles(styleName)
+    If Err.Number <> 0 Then
+        Err.Clear
+        p.Style = doc.Styles("论文正文")
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Function BlindCellLabel(ByVal s As String) As String
+    s = Replace(s, Chr(13), "")
+    s = Replace(s, Chr(7), "")
+    s = Replace(s, Chr(9), "")
+    s = Replace(s, " ", "")
+    BlindCellLabel = s
+End Function
+
+Private Sub BlindCleanCover(doc As Document)
+    Dim sec As Section
+    Set sec = doc.Sections(1)
+
+    ' 解锁封面所有内容控件
+    BlindUnlockSection sec
+
+    ' 顶部：删除 UDC（按标签）与 编号（按控件 + 残留标签），保留 分类号 / 密级
+    BlindRemoveTopLabel doc, sec, "U D C"
+    BlindRemoveTopLabel doc, sec, "UDC"
+    BlindRemoveControlByTitle doc, "编号"
+    BlindRemoveTopLabel doc, sec, "编"
+    BlindMergeSecretLine doc, sec
+
+    ' 表格：删除含个人信息的整行
+    Dim tbl As Table
+    On Error Resume Next
+    Set tbl = sec.Range.Tables(1)
+    On Error GoTo 0
+    If tbl Is Nothing Then Exit Sub
+
+    Dim kills As Variant
+    kills = Array("姓名", "学号", "学院", "第一导师", "其他导师")
+
+    Dim r As Long, k As Variant, lbl As String, cellTxt As String
+    For r = tbl.Rows.Count To 1 Step -1
+        cellTxt = ""
+        On Error Resume Next
+        cellTxt = tbl.Cell(r, 1).Range.Text
+        On Error GoTo 0
+        lbl = BlindCellLabel(cellTxt)
+        For Each k In kills
+            If lbl = CStr(k) Then
+                On Error Resume Next
+                tbl.Rows(r).Delete
+                On Error GoTo 0
+                Exit For
+            End If
+        Next k
+    Next r
+
+    ' 重命名 论文完成时间 -> 申请学位时间
+    For r = 1 To tbl.Rows.Count
+        cellTxt = ""
+        On Error Resume Next
+        cellTxt = tbl.Cell(r, 1).Range.Text
+        On Error GoTo 0
+        If BlindCellLabel(cellTxt) = "论文完成时间" Then
+            On Error Resume Next
+            tbl.Cell(r, 1).Range.Text = "申请学位时间"
+            On Error GoTo 0
+        End If
+    Next r
+
+    ' 删除个人信息行后，首行(学位类型)右侧单元格(学术型/专业学位)去掉上边框横线
+    On Error Resume Next
+    Dim fr As Row
+    Set fr = tbl.Rows(1)
+    If fr.Cells.Count >= 2 Then
+        fr.Cells(fr.Cells.Count).Borders(wdBorderTop).Visible = False
+    End If
+    On Error GoTo 0
+End Sub
+
+' 将"分类号"行与"密级"行合并到同一行，并在中间插入 10 个制表符
+Private Sub BlindMergeSecretLine(doc As Document, sec As Section)
+    Dim para As Paragraph, brk As Range
+    For Each para In sec.Range.Paragraphs
+        If InStr(para.Range.Text, "分类号") > 0 Then
+            Set brk = para.Range.Duplicate
+            brk.Collapse wdCollapseEnd
+            brk.MoveStart wdCharacter, -1
+            If brk.Text = vbCr Then brk.Text = String(2, vbTab)
+            Exit For
+        End If
+    Next para
+End Sub
+
+Private Sub BlindRemoveControlByTitle(doc As Document, ByVal title As String)
+    Dim ccs As ContentControls
+    Dim cc As ContentControl
+    On Error Resume Next
+    Set ccs = doc.SelectContentControlsByTitle(title)
+    On Error GoTo 0
+    If ccs Is Nothing Then Exit Sub
+    Dim i As Long
+    For i = ccs.Count To 1 Step -1
+        Set cc = ccs.Item(i)
+        On Error Resume Next
+        cc.LockContents = False
+        cc.LockContentControl = False
+        cc.Delete
+        On Error GoTo 0
+    Next i
+End Sub
+
+Private Sub BlindRemoveTopLabel(doc As Document, sec As Section, ByVal labelText As String)
+    Dim scopeEnd As Long
+    Dim t As Table
+    On Error Resume Next
+    Set t = sec.Range.Tables(1)
+    On Error GoTo 0
+    If t Is Nothing Then scopeEnd = sec.Range.End - 1 Else scopeEnd = t.Range.Start
+    If scopeEnd <= sec.Range.Start Then Exit Sub
+
+    Dim f As Range
+    Set f = doc.Range(sec.Range.Start, scopeEnd)
+    With f.Find
+        .ClearFormatting
+        .Text = labelText
+        .Forward = True
+        .Wrap = wdFindStop
+        If .Execute Then
+            Dim para As Paragraph
+            Set para = f.Paragraphs(1)
+            Dim delRng As Range
+            Set delRng = doc.Range(f.Start, para.Range.End - 1)
+            delRng.Delete
+        End If
+    End With
+End Sub
+
+Private Sub BlindBuildDeclaration(sec As Section)
+    gBlindStep = "声明页:解锁"
+    BlindUnlockSection sec
+    Dim doc As Document
+    Set doc = sec.Range.Document
+
+    ' 删除前抓取原四行标题的直接格式（字体名/字号/加粗/对齐，另带样式名作基底）
+    ' 索引 0=成都信息工程大学 1=原创性声明 2=版权使用授权书
+    Dim stName(2) As String, fName(2) As String
+    Dim fSize(2) As Single, fBold(2) As Long, fAlign(2) As Long
+    Dim got(2) As Boolean
+    Dim p As Paragraph, t As String, idx As Long
+    gBlindStep = "声明页:抓取"
+    For Each p In sec.Range.Paragraphs
+        t = BlindCellLabel(p.Range.Text)
+        idx = -1
+        If t = "成都信息工程大学" Then idx = 0
+        If t = "硕士学位论文原创性声明" Then idx = 1
+        If t = "硕士学位论文版权使用授权书" Then idx = 2
+        If idx >= 0 Then
+        If Not got(idx) Then
+            On Error Resume Next
+            stName(idx) = p.Style.NameLocal
+            fName(idx) = p.Range.Font.Name
+            fSize(idx) = p.Range.Font.Size
+            fBold(idx) = p.Range.Font.Bold
+            fAlign(idx) = p.Alignment
+            On Error GoTo 0
+            got(idx) = True
+        End If
+        End If
+    Next p
+
+    ' 删除原内容（保留分节符）
+    gBlindStep = "声明页:删除"
+    Dim rng As Range
+    Set rng = sec.Range
+    rng.End = rng.End - 1
+    rng.Delete
+
+    ' 写入 4 个标题 + 2 个用于放置虚线的空行
+    gBlindStep = "声明页:写入"
+    Set rng = sec.Range
+    rng.Collapse wdCollapseStart
+    rng.Text = "成都信息工程大学" & vbCr & _
+               "硕士学位论文原创性声明" & vbCr & _
+               vbCr & _
+               "成都信息工程大学" & vbCr & _
+               "硕士学位论文版权使用授权书" & vbCr & _
+               vbCr
+
+    Dim ps As Paragraphs
+    Set ps = sec.Range.Paragraphs
+    gBlindStep = "声明页:回填(" & ps.Count & "段)"
+
+    ' 回填原格式（未抓到则退回居中加粗）
+    BlindApplyTitleFmt ps.Item(1), doc, got(0), stName(0), fName(0), fSize(0), fBold(0), fAlign(0)
+    BlindApplyTitleFmt ps.Item(2), doc, got(1), stName(1), fName(1), fSize(1), fBold(1), fAlign(1)
+    If ps.Count >= 4 Then BlindApplyTitleFmt ps.Item(4), doc, got(0), stName(0), fName(0), fSize(0), fBold(0), fAlign(0)
+    If ps.Count >= 5 Then BlindApplyTitleFmt ps.Item(5), doc, got(2), stName(2), fName(2), fSize(2), fBold(2), fAlign(2)
+
+    ' 在第 3 段与第 6 段插入短划线
+    gBlindStep = "声明页:虚线"
+    If ps.Count >= 3 Then BlindInsertDashLine doc, ps.Item(3)
+    If ps.Count >= 6 Then BlindInsertDashLine doc, ps.Item(6)
+End Sub
+
+' 回填原标题格式：先套样式名作基底，再覆盖字体名/字号/加粗/对齐；未抓到则退回居中加粗
+Private Sub BlindApplyTitleFmt(p As Paragraph, doc As Document, ByVal captured As Boolean, _
+        ByVal styleName As String, ByVal fontName As String, ByVal fontSize As Single, _
+        ByVal fontBold As Long, ByVal align As Long)
+    If Not captured Then
+        BlindStyleCenterBold p
+        Exit Sub
+    End If
+    If styleName <> "" Then
+        On Error Resume Next
+        p.Style = doc.Styles(styleName)
+        On Error GoTo 0
+    End If
+    On Error Resume Next
+    If fontName <> "" Then p.Range.Font.Name = fontName
+    If fontSize > 0 Then p.Range.Font.Size = fontSize
+    p.Range.Font.Bold = fontBold
+    p.Alignment = align
+    On Error GoTo 0
+End Sub
+
+Private Sub BlindStyleCenterBold(p As Paragraph)
+    On Error Resume Next
+    p.Alignment = wdAlignParagraphCenter
+    p.Range.Font.Bold = True
+    On Error GoTo 0
+End Sub
+
+Private Sub BlindInsertDashLine(doc As Document, p As Paragraph)
+    Dim anchor As Range
+    Set anchor = p.Range.Duplicate
+    anchor.Collapse wdCollapseStart
+
+    Dim psetup As PageSetup
+    Set psetup = doc.Sections(1).PageSetup
+    Dim usable As Single
+    usable = psetup.PageWidth - psetup.LeftMargin - psetup.RightMargin
+
+    Dim ln As Shape
+    On Error Resume Next
+    Set ln = doc.Shapes.AddLine(0, 0, usable * 0.5, 0, anchor)
+    If ln Is Nothing Then Exit Sub
+    ln.Line.Weight = 0.75
+    ln.Line.DashStyle = msoLineDash
+    ln.RelativeHorizontalPosition = wdRelativeHorizontalPositionColumn
+    ln.RelativeVerticalPosition = wdRelativeVerticalPositionParagraph
+    ln.Left = wdShapeCenter
+    ln.Top = doc.CentimetersToPoints(0.2)
+    ln.Width = usable * 0.5
+    ln.LockAnchor = True
+    On Error GoTo 0
+End Sub
+
+Private Sub BlindBuildAchievements(sec As Section)
+    BlindUnlockSection sec
+    Dim doc As Document
+    Set doc = sec.Range.Document
+
+    ' 保留标题段（第1段），删除其后所有内容（保留分节符）
+    Dim titleEnd As Long
+    titleEnd = sec.Range.Paragraphs(1).Range.End
+    Dim rng As Range
+    Set rng = doc.Range(titleEnd, sec.Range.End - 1)
+    rng.Delete
+
+    ' 写入盲审内容
+    Set rng = doc.Range(titleEnd, titleEnd)
+    rng.Text = "1、学术论文" & vbCr & "（略）" & vbCr & _
+               "2、科研项目" & vbCr & "（略）" & vbCr & _
+               "3、专利与获奖" & vbCr & "（略）"
+
+    ' 设置样式：子标题加粗，（略）用论文正文
+    Dim i As Long, p As Paragraph, pc As Long
+    pc = sec.Range.Paragraphs.Count
+    For i = 2 To pc - 1
+        Set p = sec.Range.Paragraphs(i)
+        Select Case (i - 1)
+            Case 1, 3, 5
+                BlindApplyStyle p, doc, "List Paragraph"
+                On Error Resume Next
+                p.Range.Font.Bold = True
+                On Error GoTo 0
+            Case Else
+                BlindApplyStyle p, doc, "论文正文"
+        End Select
+    Next i
+End Sub
+
+Private Sub BlindBuildAcknowledgment(sec As Section)
+    BlindUnlockSection sec
+    Dim doc As Document
+    Set doc = sec.Range.Document
+
+    Dim titleEnd As Long
+    titleEnd = sec.Range.Paragraphs(1).Range.End
+    Dim rng As Range
+    Set rng = doc.Range(titleEnd, sec.Range.End - 1)
+    rng.Delete
+
+    Set rng = doc.Range(titleEnd, titleEnd)
+    rng.Text = "（略）"
+
+    If sec.Range.Paragraphs.Count >= 2 Then
+        BlindApplyStyle sec.Range.Paragraphs(2), doc, "论文正文"
+    End If
+End Sub
+
+Private Sub BlindRefreshPagination(doc As Document)
+    ' 更新正文与页眉页脚域，重算论文总页数（BodyPageCount）
+    doc.Repaginate
+    doc.Fields.Update
+
+    Dim sec As Section
+    Dim hf As HeaderFooter
+    On Error Resume Next
+    For Each sec In doc.Sections
+        For Each hf In sec.Headers
+            If hf.Exists Then hf.Range.Fields.Update
+        Next hf
+        For Each hf In sec.Footers
+            If hf.Exists Then hf.Range.Fields.Update
+        Next hf
+    Next sec
+    On Error GoTo 0
+
+    ' 重算正文页数：从第一个“标题 1”段到文档末尾
+    Dim startPage As Long
+    Dim p As Paragraph
+    startPage = 0
+    For Each p In doc.Paragraphs
+        If p.Style.NameLocal = "标题 1" Then
+            startPage = p.Range.Information(wdActiveEndPageNumber)
+            Exit For
+        End If
+    Next p
+    Dim endPage As Long
+    endPage = doc.Content.Information(wdNumberOfPagesInDocument)
+    If startPage > 0 And endPage >= startPage Then
+        On Error Resume Next
+        doc.Variables("BodyPageCount").Value = endPage - startPage + 1
+        On Error GoTo 0
+    End If
+
+    doc.Repaginate
+    ' 刷新引用 BodyPageCount 的域
+    Dim fld As Field
+    For Each fld In doc.Fields
+        If fld.Type = wdFieldDocVariable Then
+            If InStr(1, fld.Code.Text, "BodyPageCount", vbTextCompare) > 0 Then fld.Update
+        End If
+    Next fld
+End Sub
+
