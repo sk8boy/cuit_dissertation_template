@@ -16,7 +16,7 @@ Public axMathFound As Boolean
 Private gBlindStep As String
 Private gBlindPath As String
 
-Const Version = "v2.0.0"
+Const Version = "v2.0.1"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
