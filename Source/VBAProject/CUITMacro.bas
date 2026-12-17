@@ -4669,7 +4669,23 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
     If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = Environ("TEMP")
 
     ' 最终交付文件始终为 .docx
-    blindPath = docPath & Application.PathSeparator & docName & "_盲审.docx"
+    Dim blindBase As String, sNo As String, sTitle As String
+    On Error Resume Next
+    sNo = ActiveDocument.SelectContentControlsByTitle("学生学号").Item(1).Range.Text
+    sTitle = ActiveDocument.SelectContentControlsByTitle("论文中文题目").Item(1).Range.Text
+    On Error GoTo ERROR_HANDLER
+    sNo = BlindSafeName(sNo)
+    sTitle = BlindSafeName(sTitle)
+    If sNo <> "" And sTitle <> "" Then
+        blindBase = sNo & "_" & sTitle
+    ElseIf sNo <> "" Then
+        blindBase = sNo
+    ElseIf sTitle <> "" Then
+        blindBase = sTitle
+    Else
+        blindBase = docName & "_盲审"
+    End If
+    blindPath = docPath & Application.PathSeparator & blindBase & ".docx"
     gBlindPath = blindPath
 
     ' SaveCopyAs 报 5892、FileCopy 因源文件被 Word 占用报 70：改用 FSO 共享读复制，失败再回退 SaveAs2
@@ -4755,15 +4771,29 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
 
     gBlindStep = "保存"
     ur.EndCustomRecord
+    Dim pdfPath As String
+    pdfPath = Left(blindPath, InStrRev(blindPath, ".")) & "pdf"
     If tempPath <> "" Then
         ' 将临时(含宏)副本转换为无宏 .docx 交付文件
         Application.DisplayAlerts = wdAlertsNone
         blindDoc.SaveAs2 blindPath, wdFormatXMLDocument
+        gBlindStep = "导出PDF"
+        On Error Resume Next
+        If Dir(pdfPath) <> "" Then Kill pdfPath
+        On Error GoTo ERROR_HANDLER
+        blindDoc.ExportAsFixedFormat OutputFileName:=pdfPath, ExportFormat:=wdExportFormatPDF, OpenAfterExport:=False
         Application.DisplayAlerts = wdAlertsNormal
         blindDoc.Close False
         Kill tempPath
     Else
         blindDoc.Save
+        gBlindStep = "导出PDF"
+        Application.DisplayAlerts = wdAlertsNone
+        On Error Resume Next
+        If Dir(pdfPath) <> "" Then Kill pdfPath
+        On Error GoTo ERROR_HANDLER
+        blindDoc.ExportAsFixedFormat OutputFileName:=pdfPath, ExportFormat:=wdExportFormatPDF, OpenAfterExport:=False
+        Application.DisplayAlerts = wdAlertsNormal
         If bSelfCopy Then
             gBlindStep = "恢复原文档"
             Documents.Open FileName:=srcFull, Visible:=True
@@ -4772,7 +4802,10 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
     End If
     gBlindStep = ""
 
-    MsgBox "盲审版本已生成：" & vbCrLf & blindPath, vbInformation, C_TITLE
+    Dim doneMsg As String
+    doneMsg = "盲审版本已生成：" & vbCrLf & blindPath
+    If Dir(pdfPath) <> "" Then doneMsg = doneMsg & vbCrLf & pdfPath
+    MsgBox doneMsg, vbInformation, C_TITLE
     Exit Sub
 
 ERROR_HANDLER:
@@ -4942,6 +4975,23 @@ Private Sub BlindRemoveTopLabel(doc As Document, sec As Section, ByVal labelText
     End With
 End Sub
 
+' 去除文件名非法字符与控制字符（含内容控件尾部的 Chr(7)/Chr(13)），用 AscW 以保留中文
+Private Function BlindSafeName(ByVal s As String) As String
+    Dim i As Long, c As String, r As String, a As Long
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        a = AscW(c)
+        If a < 32 Or a = 127 Then
+            ' drop control char
+        ElseIf InStr("\/:*?" & Chr(34) & "<>|", c) > 0 Then
+            ' drop invalid filename char
+        Else
+            r = r & c
+        End If
+    Next i
+    BlindSafeName = Trim(r)
+End Function
+
 Private Sub BlindBuildDeclaration(sec As Section)
     gBlindStep = "声明页:解锁"
     BlindUnlockSection sec
@@ -4982,16 +5032,16 @@ Private Sub BlindBuildDeclaration(sec As Section)
     rng.End = rng.End - 1
     rng.Delete
 
-    ' 写入 4 个标题 + 2 个用于放置虚线的空行
+    ' 写入 4 个标题；两个声明标题下各插入 9 个换行(空段)，横线落在第 9 个换行处
     gBlindStep = "声明页:写入"
     Set rng = sec.Range
     rng.Collapse wdCollapseStart
     rng.Text = "成都信息工程大学" & vbCr & _
                "硕士学位论文原创性声明" & vbCr & _
-               vbCr & _
+               String(9, 13) & _
                "成都信息工程大学" & vbCr & _
                "硕士学位论文版权使用授权书" & vbCr & _
-               vbCr
+               String(9, 13)
 
     Dim ps As Paragraphs
     Set ps = sec.Range.Paragraphs
@@ -5000,13 +5050,23 @@ Private Sub BlindBuildDeclaration(sec As Section)
     ' 回填原格式（未抓到则退回居中加粗）
     BlindApplyTitleFmt ps.Item(1), doc, got(0), stName(0), fName(0), fSize(0), fBold(0), fAlign(0)
     BlindApplyTitleFmt ps.Item(2), doc, got(1), stName(1), fName(1), fSize(1), fBold(1), fAlign(1)
-    If ps.Count >= 4 Then BlindApplyTitleFmt ps.Item(4), doc, got(0), stName(0), fName(0), fSize(0), fBold(0), fAlign(0)
-    If ps.Count >= 5 Then BlindApplyTitleFmt ps.Item(5), doc, got(2), stName(2), fName(2), fSize(2), fBold(2), fAlign(2)
+    If ps.Count >= 12 Then BlindApplyTitleFmt ps.Item(12), doc, got(0), stName(0), fName(0), fSize(0), fBold(0), fAlign(0)
+    If ps.Count >= 13 Then BlindApplyTitleFmt ps.Item(13), doc, got(2), stName(2), fName(2), fSize(2), fBold(2), fAlign(2)
 
-    ' 在第 3 段与第 6 段插入短划线
+    ' 两个声明标题下的 9 个换行空段套用"论文正文"样式
+    gBlindStep = "声明页:换行样式"
+    Dim j As Long
+    For j = 3 To 11
+        If ps.Count >= j Then BlindApplyStyle ps.Item(j), doc, "论文正文"
+    Next j
+    For j = 14 To 22
+        If ps.Count >= j Then BlindApplyStyle ps.Item(j), doc, "论文正文"
+    Next j
+
+    ' 在两个声明标题下的第 9 个换行处插入横线(14.5cm)
     gBlindStep = "声明页:虚线"
-    If ps.Count >= 3 Then BlindInsertDashLine doc, ps.Item(3)
-    If ps.Count >= 6 Then BlindInsertDashLine doc, ps.Item(6)
+    If ps.Count >= 11 Then BlindInsertDashLine doc, ps.Item(11)
+    If ps.Count >= 22 Then BlindInsertDashLine doc, ps.Item(22)
 End Sub
 
 ' 回填原标题格式：先套样式名作基底，再覆盖字体名/字号/加粗/对齐；未抓到则退回居中加粗
@@ -5042,22 +5102,21 @@ Private Sub BlindInsertDashLine(doc As Document, p As Paragraph)
     Set anchor = p.Range.Duplicate
     anchor.Collapse wdCollapseStart
 
-    Dim psetup As PageSetup
-    Set psetup = doc.Sections(1).PageSetup
-    Dim usable As Single
-    usable = psetup.PageWidth - psetup.LeftMargin - psetup.RightMargin
+    Dim w As Single
+    w = CentimetersToPoints(14.5)
 
     Dim ln As Shape
     On Error Resume Next
-    Set ln = doc.Shapes.AddLine(0, 0, usable * 0.5, 0, anchor)
+    Set ln = doc.Shapes.AddLine(0, 0, w, 0, anchor)
     If ln Is Nothing Then Exit Sub
     ln.Line.Weight = 0.75
+    ln.Line.ForeColor.RGB = RGB(0, 0, 0)
     ln.Line.DashStyle = msoLineDash
     ln.RelativeHorizontalPosition = wdRelativeHorizontalPositionColumn
     ln.RelativeVerticalPosition = wdRelativeVerticalPositionParagraph
     ln.Left = wdShapeCenter
-    ln.Top = doc.CentimetersToPoints(0.2)
-    ln.Width = usable * 0.5
+    ln.Top = CentimetersToPoints(0.2)
+    ln.Width = w
     ln.LockAnchor = True
     On Error GoTo 0
 End Sub
@@ -5083,7 +5142,7 @@ Private Sub BlindBuildAchievements(sec As Section)
     ' 设置样式：子标题加粗，（略）用论文正文
     Dim i As Long, p As Paragraph, pc As Long
     pc = sec.Range.Paragraphs.Count
-    For i = 2 To pc - 1
+    For i = 2 To pc
         Set p = sec.Range.Paragraphs(i)
         Select Case (i - 1)
             Case 1, 3, 5
