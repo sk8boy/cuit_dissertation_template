@@ -23,7 +23,7 @@
 * text=auto
 
 # -----------------------------------------------------------------------------
-# VBA 源文件：必须保持 GBK 编码（含中文注释与中文字符串）
+# VBA 源文件：必须保持 GBK 编码（含中文注释与中文字符串）+ CRLF 换行
 # 一旦被换行/编码转换改写，导入 Word 后中文即乱码，故按字节原样存储。
 # 注意：README 只提到 CUITMacro.bas，但 BaseInfoForm.frm 与 ThisDocument.cls
 #       同样是 GBK（makeVBAProjectFile.py 以 encoding='gbk' 读取），一并保护。

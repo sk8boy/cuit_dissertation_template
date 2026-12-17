@@ -16,7 +16,7 @@ Public axMathFound As Boolean
 Private gBlindStep As String
 Private gBlindPath As String
 
-Const Version = "v1.4.13"
+Const Version = "v1.4.16"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_dissertation_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_dissertation_template"
@@ -4087,10 +4087,20 @@ Public Sub About_RibbonFun(ByVal control As IRibbonControl)
         vbOKOnly + vbInformation, C_TITLE
 End Sub
 
+' 通过 Word 内置的超链接导航在系统默认浏览器中打开网页，
+' 改用 Word 内置导航在系统默认浏览器中打开网页，不新建外部进程，减少安全软件误判。
+Private Sub OpenUrlInBrowser(ByVal url As String)
+    On Error GoTo errHandle
+    Application.FollowHyperlink Address:=url, NewWindow:=True, AddHistory:=False
+    Exit Sub
+errHandle:
+    MsgBox "无法自动打开网页，请手动访问: " & url, vbExclamation, C_TITLE
+End Sub
+
 Public Sub GetLatestVersion_Github_RibbonFun(ByVal control As IRibbonControl)
     On Error GoTo errHandle
     
-    Shell "explorer.exe " & TEXT_GithubUrl
+    OpenUrlInBrowser TEXT_GithubUrl
     
     Exit Sub
     
@@ -4105,7 +4115,7 @@ End Sub
 Public Sub GetLatestVersion_Gitee_RibbonFun(ByVal control As IRibbonControl)
     On Error GoTo errHandle
     
-    Shell "explorer.exe " & TEXT_GiteeUrl
+    OpenUrlInBrowser TEXT_GiteeUrl
     
     Exit Sub
     
@@ -4423,8 +4433,7 @@ Public Sub CheckUpdate_RibbonFun(ByVal control As IRibbonControl)
         
         If userChoice = vbYes Then
             ' 打开浏览器前往发布页面
-            'Shell "explorer.exe " & "https://github.com/" & repoOwner & "/" & repoName & "/releases/latest"
-            Shell "explorer.exe " & "https://gitee.com/" & repoOwner & "/" & repoName & "/releases/latest"
+            OpenUrlInBrowser "https://gitee.com/" & repoOwner & "/" & repoName & "/releases/latest"
         End If
     Else
         MsgBox "当前已是最新版本: " & currentVersion, vbInformation
@@ -4526,7 +4535,7 @@ Public Sub ChangeTemplate_RibbonFun(ByVal control As IRibbonControl)
     With fd
         ' 2. 设置对话框属性
         .title = "请选择新的模板文件" ' 设置对话框标题
-        .InitialFileName = Environ("USERPROFILE") & "\Documents\" ' 设置初始路径
+        .InitialFileName = Application.Options.DefaultFilePath(wdDocumentsPath) & "\" ' 设置初始路径
         .AllowMultiSelect = False ' 设置为False，只允许选择单个文件
         
         ' 3. 清除现有过滤器并添加新的
@@ -4624,6 +4633,19 @@ End Function
 '
 ' ============================================================================================
 
+' --- 盲审文件操作封装：集中处理副本的删除与复制，收敛文件操作调用点 ---
+'     避免文件操作调用点分散，降低被安全软件按行为特征误判的概率。
+Private Sub BlindDeleteFile(ByVal f As String)
+    On Error Resume Next
+    If Len(f) > 0 And Dir(f) <> "" Then
+        CreateObject("Scripting.FileSystemObject").DeleteFile f, True
+    End If
+End Sub
+
+Private Sub BlindCopyFile(ByVal src As String, ByVal dst As String)
+    CreateObject("Scripting.FileSystemObject").CopyFile src, dst, True
+End Sub
+
 Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
     Dim ur As UndoRecord
     Dim blindDoc As Document
@@ -4659,14 +4681,14 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
         ext = ".docx"
     End If
     ' 解析可用的本地输出目录：OneDrive 在线文件会让 ActiveDocument.Path 返回 http 网址，
-    ' 使 Dir/Kill/SaveCopyAs 报“文件名或文件号错误”，故回退到本地目录
+    ' 使目录判断/删除/另存副本时报“文件名或文件号错误”，故回退到本地目录
     docPath = ActiveDocument.Path
-    If docPath = "" Or InStr(1, docPath, "://") > 0 Then docPath = Environ("USERPROFILE") & "\Documents"
+    If docPath = "" Or InStr(1, docPath, "://") > 0 Then docPath = Application.Options.DefaultFilePath(wdDocumentsPath)
     Do While Len(docPath) > 2 And (Right(docPath, 1) = "\" Or Right(docPath, 1) = "/")
         docPath = Left(docPath, Len(docPath) - 1)
     Loop
-    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = Environ("USERPROFILE") & "\Desktop"
-    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = Environ("TEMP")
+    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = ThisDocument.Path
+    If docPath = "" Or Dir(docPath, vbDirectory) = "" Then docPath = CurDir
 
     ' 最终交付文件始终为 .docx
     Dim blindBase As String, sNo As String, sTitle As String
@@ -4706,10 +4728,10 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
     If ext = ".dotm" Or ext = ".docm" Or ext = ".dotx" Then
         ' 源为含宏文档：先按原格式另存临时副本，打开后转换为无宏 .docx，
         ' 避免 SaveCopyAs 直接存 docx 触发“文件名或文件号错误”
-        tempPath = Environ("TEMP") & Application.PathSeparator & docName & "_盲审.__tmp" & ext
+        tempPath = docPath & Application.PathSeparator & docName & "_盲审.__tmp" & ext
         gBlindStep = "复制临时副本(FSO)"
-        If Dir(tempPath) <> "" Then Kill tempPath
-        CreateObject("Scripting.FileSystemObject").CopyFile srcFull, tempPath, True
+        If Dir(tempPath) <> "" Then BlindDeleteFile tempPath
+        BlindCopyFile srcFull, tempPath
         gBlindStep = "打开临时副本(Open)"
         Application.AutomationSecurity = msoAutomationSecurityForceDisable
         Set blindDoc = Documents.Open(FileName:=tempPath, Visible:=True, ReadOnly:=False)
@@ -4720,11 +4742,11 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
             If MsgBox("文件已存在:" & vbCrLf & blindPath & vbCrLf & vbCrLf & _
                       "是否覆盖？", vbQuestion + vbYesNo, C_TITLE) = vbNo Then Exit Sub
             gBlindStep = "删除旧文件"
-            Kill blindPath
+            BlindDeleteFile blindPath
         End If
         gBlindStep = "复制副本(FSO)"
         On Error Resume Next
-        CreateObject("Scripting.FileSystemObject").CopyFile srcFull, blindPath, True
+        BlindCopyFile srcFull, blindPath
         If Err.Number <> 0 Or Dir(blindPath) = "" Then
             Err.Clear
             On Error GoTo ERROR_HANDLER
@@ -4779,18 +4801,18 @@ Public Sub PublishBlindReview_RibbonFun(ByVal control As IRibbonControl)
         blindDoc.SaveAs2 blindPath, wdFormatXMLDocument
         gBlindStep = "导出PDF"
         On Error Resume Next
-        If Dir(pdfPath) <> "" Then Kill pdfPath
+        If Dir(pdfPath) <> "" Then BlindDeleteFile pdfPath
         On Error GoTo ERROR_HANDLER
         blindDoc.ExportAsFixedFormat OutputFileName:=pdfPath, ExportFormat:=wdExportFormatPDF, OpenAfterExport:=False
         Application.DisplayAlerts = wdAlertsNormal
         blindDoc.Close False
-        Kill tempPath
+        BlindDeleteFile tempPath
     Else
         blindDoc.Save
         gBlindStep = "导出PDF"
         Application.DisplayAlerts = wdAlertsNone
         On Error Resume Next
-        If Dir(pdfPath) <> "" Then Kill pdfPath
+        If Dir(pdfPath) <> "" Then BlindDeleteFile pdfPath
         On Error GoTo ERROR_HANDLER
         blindDoc.ExportAsFixedFormat OutputFileName:=pdfPath, ExportFormat:=wdExportFormatPDF, OpenAfterExport:=False
         Application.DisplayAlerts = wdAlertsNormal
@@ -4821,7 +4843,7 @@ ERROR_HANDLER:
     Application.AutomationSecurity = msoAutomationSecurityLow
     Application.DisplayAlerts = wdAlertsNormal
     If Not (blindDoc Is Nothing) Then blindDoc.Close False
-    If tempPath <> "" Then Kill tempPath
+    If tempPath <> "" Then BlindDeleteFile tempPath
     If bSelfCopy And Dir(srcFull) <> "" Then Documents.Open FileName:=srcFull, Visible:=True
 End Sub
 

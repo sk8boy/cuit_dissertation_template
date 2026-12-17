@@ -30,8 +30,13 @@ def build_word_file():
 
     this_file = SRC_DIR / 'ThisDocument.cls'
     if this_file.exists():
-        with open(this_file, encoding='utf-8') as fp:
-            lines = fp.readlines()
+        # VBA 源文件可能为 UTF-8 或 GBK，自动识别编码后读取
+        raw = this_file.read_bytes()
+        try:
+            text = raw.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text = raw.decode('gbk')
+        lines = text.splitlines(keepends=True)
 
         for idx, line in enumerate(lines):
             if line.strip().lower() == 'option explicit':
@@ -77,11 +82,12 @@ def update_version():
     def repl(m):
         return f'{m.group(1)}{new_ver}{m.group(2)}'
 
-    old_lines = MACRO_FILE.read_text(encoding='gbk').splitlines(keepends=True)
+    # 按字节读写，避免文本模式的通用换行把 CRLF 静默转成 LF
+    old_lines = MACRO_FILE.read_bytes().decode('gbk').splitlines(keepends=True)
     new_lines = [pattern.sub(repl, ln) for ln in old_lines]
 
     # 3. 写回文件
-    MACRO_FILE.write_text(''.join(new_lines), encoding='gbk', newline='')
+    MACRO_FILE.write_bytes(''.join(new_lines).encode('gbk'))
     print(f'已更新 {MACRO_FILE} -> {new_ver}')
 
 
