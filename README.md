@@ -2,7 +2,7 @@
 
 ## 简介
 
-本项目通过规范论文中的样式，并简化一些复杂操作，希望帮助学生提高毕业论文撰写效率。目前，仅支持在 Word 上的使用，已经 Word 2021 上测试可以正常执行。
+本项目通过规范论文中的样式，并简化一些复杂操作，希望帮助学生提高毕业论文撰写效率。目前，仅支持在 Word 上的使用，已在 Word 2021 和 Word 2024 上测试可以正常执行。此外，模板还提供一键 “发布盲审版” 功能，可自动生成去除个人信息的盲审文档及对应的 PDF 文件。
 
 ## 论文模版使用说明
 
@@ -173,7 +173,7 @@
 
 9.  插入交叉引用
 
-    上面 4 - 7 小节插入的编号项目，在 Word 中均被定义为 “题注”。若需要在正文中对上述插入的题注进行引用，可使用 “插入交叉引用” 功能。
+    上面 5 - 8 小节插入的编号项目，在 Word 中均被定义为 “题注”。若需要在正文中对上述插入的题注进行引用，可使用 “插入交叉引用” 功能。
 
     使用该功能，需要单击两次 “插入交叉引用” 按钮。
 
@@ -215,7 +215,7 @@
 
     - 源代码
 
-      选中需要应用 “论文程序代码” 样式的文字，单击 “论文正文” 按钮，可将选中文字的样式修改为论文正文。也可以在选中文字后，在样式列表中选中 “论文程序代码” 样式进行使用。
+      选中需要应用 “论文程序代码” 样式的文字，单击 “源代码” 按钮，可将选中文字的样式修改为论文程序代码。也可以在选中文字后，在样式列表中选中 “论文程序代码” 样式进行使用。
 
       ![论文程序代码样式](Documents/Images/SourceCodeExample.png)
 
@@ -225,6 +225,28 @@
 
     同时，该功能还将恢复文件的 “页面设置” 参数，包括页面大小、页边距、装订线等设置。
 
+### 发布盲审版（盲评版）
+
+论文定稿后，可在 “毕业论文” 选项卡的 “模版工具” 组中单击 “发布盲审版” 按钮，一键生成用于盲审（盲评）的匿名版本。该功能只在副本上操作，原文档不会被修改；完成后会弹窗提示盲审文档与同名 PDF 的保存路径。
+
+操作前请确认：
+
+- 请在论文正文文档中点击按钮，不要在模板文件（.dotm）本身上操作；
+- 原文档应已保存到本地磁盘且没有未保存的修改。若文档处于 OneDrive 等联机状态，请先将其另存到本地磁盘；此时输出目录会自动回退为 Word “文件 - 选项 - 保存 - 默认本地文件位置” 中配置的目录；
+- 对普通的 .docx 论文，若同名的盲审文件已存在，会询问是否覆盖。
+
+盲审版的生成依据为 Documents 目录下的《中文盲评版硕士学位论文格式范例》与《关于论文封面 “学科领域” 填写及盲评版的准备的说明》，生成时会自动完成以下处理：
+
+- **封面**：删除 UDC、编号等标识，以及表格中 “姓名、学号、学院、第一导师、其他导师” 等含个人信息的行，保留分类号、密级、中英文题目、学科领域等字段；同时将 “论文完成时间” 改为 “申请学位时间”；
+- **声明页**：重建为 “成都信息工程大学 硕士学位论文原创性声明” 与 “成都信息工程大学 硕士学位论文版权使用授权书” 两个标题及签名横线；
+- **研究成果页**：只保留 “1、学术论文（略）”、“2、科研项目（略）”、“3、专利与获奖（略）”；
+- **致谢**：只保留 “（略）”；
+- 自动刷新相关域并重算正文页数（“论文总页数”）。
+
+盲审文档的文件名取自封面内容控件中的 “学生学号” 和 “论文中文题目”，格式为 “学号_论文中文题目.docx”；两者只有一项时使用该项，都取不到时回退为 “原文件名_盲审.docx”，名称中的非法字符与控制符会被自动过滤。同名的 PDF 文件会一并导出到同一目录。
+
+**注意：** 该功能依赖模板的标准节结构（第 1 节封面、第 2 节声明页、倒数第 2 节研究成果、最后一节致谢），请在基于本模板创建的论文中使用。盲审版封面不再包含 “学生姓名、学号、导师” 等个人信息控件，在盲审文档上再次打开 “论文基础信息” 窗口时，缺失的字段会被自动忽略，不会报错。
+
 ## 开发说明
 
 如果你希望在本项目工作基础上，继续进行二次开发或贡献，可以参考下面说明搭建开发环境。
@@ -233,9 +255,11 @@
 
 ```
 ├───.gitattributes              # 锁定各文件的换行符与编码处理方式，防止 Git 改写源码字节
+├───.gitignore                  # 忽略 vbaProject.bin 等构建产物与 Office 临时锁文件
 ├───.github\workflows
 │   └───release.yml             # 自动发布流水线：推送 v* 标签后在 GitHub 和 Gitee 同步创建 Release
-├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现，支持 -Major/-Minor/-Patch 版本升级开关
+├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现，支持 -Major/-Minor/-Patch 版本升级
+│                               # 开关，-SkipEnvCheck 可跳过构建环境检查
 ├───LICENSE                     # 本项目使用 GPL v3 的开源协议
 ├───MakeRelease.ps1             # 一键发布脚本（备用），自动提交改动、打标签并推送双远端，Release 由流水线创建
 ├───makeVBAProjectFile.py       # 构建工程的次脚本，使用 Python 实现，用来生成
@@ -243,9 +267,10 @@
 ├───README.md                   # 说明文件
 ├───requirements.txt            # makeVBAProjectFile.py 所依赖的库
 ├───Version.txt                 # 记录当前发布的版本号
-├───Documents                   # 模板相关文档目录，包括学校的规范和相关说明图片。其
+├───Documents                   # 模板相关文档目录，包括学校的论文规范、盲评版格式范例与
+│                               # 说明文件及相关图片。其
 │                               # 下的 cuit_dissertation_template.dotm 文件不能删除
-├───Release                     # 模板发布目录，该目录下有一个基础模板文件
+├───Release                     # 模板发布产物目录，存放各版本的 DOTM 发布文件
 └───Source                      # 工程源代码目录
     ├───CustomUI                # Ribbon 所依赖文件目录，可通过RibbonX Editor打开
     │   ├───customUI14.xml      # Word 生成自定义选项卡的定义文件
@@ -274,7 +299,7 @@
 2.  文件编码要求
 
     - 默认情况下，项目中的源文件采用 UTF-8（无 BOM）进行编码。
-    - CUITMacro.bas、BaseInfoForm.frm、ThisDocument.cls：这 3 个 VBA 源文件必须采用 GBK 编码（文件中含中文注释与中文字符串）。否则在导入 Word 后，中文会出现乱码。
+    - CUITMacro.bas、BaseInfoForm.frm、ThisDocument.cls：这 3 个 VBA 源文件必须采用 GBK 编码（文件中含中文注释与中文字符串），否则在导入 Word 后，中文会出现乱码。其中 makeVBAProjectFile.py 在读取 ThisDocument.cls 时会自动识别 UTF-8 / GBK 编码。
     - Build.ps1、MakeRelease.ps1：所有 PowerShell 脚本必须采用 utf8bom （UTF-8 带 BOM） 编码，否则终端上输出的中文将会是乱码。
     - 上述要求由项目根目录的 .gitattributes 固化：VBA 源文件标记为 -text，Git 按字节原样存取，不做换行符与编码转换；*.ps1 标记为 text eol=crlf，仓库内存 LF、工作区检出 CRLF，BOM 作为内容首字节随之保存。
     - **注意：** .gitattributes 只能阻止 Git 改写文件，既不能把 UTF-8 转成 GBK，也无法替你写入 BOM。编码仍需由编辑器维持，对应配置见 .vscode/settings.json（VS Code）与 .idea/encodings.xml（PyCharm）。
@@ -391,7 +416,7 @@
 
 2.  调试 VB 代码
 
-    此时，在 Microsoft Visual Basic for Applications 中编辑的 VB 源代码，和 Source\VBAProject 中的 TisDocument.cls、CUITMacro.bas 和 BaseInfoForm.frm 中的代码是相同的。
+    此时，在 Microsoft Visual Basic for Applications 中编辑的 VB 源代码，和 Source\VBAProject 中的 ThisDocument.cls、CUITMacro.bas 和 BaseInfoForm.frm 中的代码是相同的。
 
     可以和其他开发语言的 IDE 一样，在 VB 代码中设置断点、监视器等方式，进行跟踪和调试。**注意：** 若需要最终在工程中生效，需要将修改调试正确的代码，复制一份到本工程中，才能最终发布。否则，只会对当前打开正在使用的学位论文模板才有效。
 
@@ -454,7 +479,7 @@
 
     当电脑上同时装有 WPS 和 Microsoft Word 时，WPS 可能会接管 `Word.Application` 这一 COM 入口：注册表中 `Word.Application`（含 .8/.12/.16 各版本 ProgID）都指向 WPS 的 `wps.exe /Automation`。脚本里的 `win32.Dispatch('Word.Application')` 因此会去启动 WPS 的自动化服务器，而从 64 位 Python 经 DCOM 拉起 WPS 常常失败，报“服务器运行失败”。这并不代表本机没有安装 Word，真正装好的 `WINWORD.EXE` 只是被 WPS 遮蔽了入口。
 
-    **解决办法（已固化进 `Build.ps1` 的构建环境检查）：** 只需彻底关闭 WPS 主程序进程（`wps`/`wpp`/`et`；`wpscloudsvr`、`ksolaunch` 等自启动后台服务不注册 ROT，无需管），然后直接运行 `.\Build.ps1`。脚本会先确认 WPS 主程序已退出，Word 未运行时按注册表 App Paths 找到 `WINWORD.EXE` 并启动，随后用 Python 轮询 `GetActiveObject('Word.Application')` 校验连通对象的 `Path` 属于真 Word——进程出现不等于已注册进 ROT，实测还需约 1.6 秒，脚本给到 20 秒上限，超时才报错退出。这样 `Dispatch` 内部第一步（按 ProgID 连接已运行对象）连到的是真实 Word 实例，从而绕开有问题的 WPS 自动化入口。
+    **解决办法（已固化进 `Build.ps1` 的构建环境检查）：** 只需彻底关闭 WPS 主程序进程（`wps`/`wpp`/`et`/`wpsoffice`；`wpscloudsvr`、`ksolaunch` 等自启动后台服务不注册 ROT，无需管），然后直接运行 `.\Build.ps1`。脚本会先确认 WPS 主程序已退出，Word 未运行时按注册表 App Paths 找到 `WINWORD.EXE` 并启动，随后用 Python 轮询 `GetActiveObject('Word.Application')` 校验连通对象的 `Path` 属于真 Word——进程出现不等于已注册进 ROT，实测还需约 1.6 秒，脚本给到 20 秒上限，超时才报错退出。这样 `Dispatch` 内部第一步（按 ProgID 连接已运行对象）连到的是真实 Word 实例，从而绕开有问题的 WPS 自动化入口。
 
     可先用下面的 Python 片段确认连接到的究竟是谁（`Path` 指向 `Microsoft Office\root\Office16` 才是真实 Word）：
 
